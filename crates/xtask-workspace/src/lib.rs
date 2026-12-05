@@ -13,7 +13,9 @@ mod style;
 #[cfg(test)]
 mod tests;
 
-pub use policy::{AnalysisSettings, DiagramTargets, Diagrams, Limits, Policy};
+pub use policy::{
+    AnalysisSettings, DiagramTargets, Diagrams, ForbiddenText, Limits, Policy, RequiredText,
+};
 pub use style::{StyleException, StylePolicy, StyleRule};
 
 pub use model::{Dependency, Package, Target, Workspace};

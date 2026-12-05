@@ -683,3 +683,96 @@ fn registry_patch_with_custom_library_name_is_resolved_by_package_identity() {
         "core"
     );
 }
+
+#[test]
+fn text_rule_sections_round_trip_every_field() {
+    let policy = Policy::from_toml(concat!(
+        "[[forbidden_text]]\n",
+        "name = 'secret'\n",
+        "paths = ['docs/private/', 'app/src/main.rs']\n",
+        "tokens = ['secret-']\n",
+        "path_tokens = ['vendor/']\n",
+        "exempt_file_names = ['SOURCES.md']\n",
+        "exempt_dirs = ['reviews']\n",
+        "[[required_text]]\n",
+        "name = 'app names the policy'\n",
+        "file = 'app/src/lib.rs'\n",
+        "text = 'policy: secret'\n",
+    ))
+    .unwrap();
+    let rule = &policy.forbidden_text[0];
+    assert_eq!(rule.name, "secret");
+    assert_eq!(rule.paths, ["docs/private/", "app/src/main.rs"]);
+    assert_eq!(rule.tokens, ["secret-"]);
+    assert_eq!(rule.path_tokens, ["vendor/"]);
+    assert_eq!(rule.exempt_file_names, ["SOURCES.md"]);
+    assert_eq!(rule.exempt_dirs, ["reviews"]);
+    let required = &policy.required_text[0];
+    assert_eq!(required.name, "app names the policy");
+    assert_eq!(required.file, "app/src/lib.rs");
+    assert_eq!(required.text, "policy: secret");
+    assert!(Policy::default().forbidden_text.is_empty());
+    assert!(Policy::default().required_text.is_empty());
+}
+
+#[test]
+fn text_rule_validation_errors_name_the_rule() {
+    let cases = [
+        (
+            "[[forbidden_text]]\nname = ''\npaths = ['a/']\ntokens = ['x']\n",
+            "forbidden_text ",
+        ),
+        (
+            "[[forbidden_text]]\nname = 'r'\npaths = []\ntokens = ['x']\n",
+            "forbidden_text r:",
+        ),
+        (
+            "[[forbidden_text]]\nname = 'r'\npaths = ['a/']\n",
+            "forbidden_text r:",
+        ),
+        (
+            "[[forbidden_text]]\nname = 'r'\npaths = ['a/']\ntokens = ['']\n",
+            "forbidden_text r:",
+        ),
+        (
+            "[[forbidden_text]]\nname = 'r'\npaths = ['/abs/']\ntokens = ['x']\n",
+            "forbidden_text r:",
+        ),
+        (
+            "[[forbidden_text]]\nname = 'r'\npaths = ['a\\\\b/']\ntokens = ['x']\n",
+            "forbidden_text r:",
+        ),
+        (
+            "[[forbidden_text]]\nname = 'r'\npaths = ['a/../b/']\ntokens = ['x']\n",
+            "forbidden_text r:",
+        ),
+        (
+            "[[required_text]]\nname = ''\nfile = 'a.md'\ntext = 'x'\n",
+            "required_text ",
+        ),
+        (
+            "[[required_text]]\nname = 'r'\nfile = ''\ntext = 'x'\n",
+            "required_text r:",
+        ),
+        (
+            "[[required_text]]\nname = 'r'\nfile = 'a.md'\ntext = ''\n",
+            "required_text r:",
+        ),
+        (
+            "[[required_text]]\nname = 'r'\nfile = '/a.md'\ntext = 'x'\n",
+            "required_text r:",
+        ),
+        (
+            "[[required_text]]\nname = 'r'\nfile = '../a.md'\ntext = 'x'\n",
+            "required_text r:",
+        ),
+    ];
+    for (toml, prefix) in cases {
+        let error = Policy::from_toml(toml).unwrap_err();
+        assert!(error.starts_with(prefix), "{toml}: {error}");
+    }
+    let error =
+        Policy::from_toml("[[required_text]]\nname = 'r'\nfile = 'a.md'\ntext = 'x'\nextra = 1\n")
+            .unwrap_err();
+    assert!(error.contains("unknown field"), "{error}");
+}

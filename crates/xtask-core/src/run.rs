@@ -255,6 +255,10 @@ pub fn run(config: &Config) -> Result<Report, String> {
         .report
         .errors
         .extend(analysis.workspace.check_visibility(&policy));
+    analysis
+        .report
+        .errors
+        .extend(crate::text_rules::check_text_rules(&config.root, &policy));
     check_lines(&mut analysis, policy.limits.max_code_lines);
     crate::style::check(config, settings, &policy.style, &mut analysis);
     let mut writer = xtask_graph::SvgWriter::default();

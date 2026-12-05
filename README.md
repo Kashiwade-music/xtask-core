@@ -136,6 +136,36 @@ forbids all dependents, and packages without an entry are unrestricted. Keys
 and patterns must match workspace members. Normal,
 dev, build, optional and target-specific dependencies are all checked.
 
+### Text rules
+
+`[[forbidden_text]]` rules reject text in files under some paths. `paths` are
+repository-relative prefixes, `/`-separated; a folder ends with `/`. Files are
+listed with `git ls-files --cached --others --exclude-standard`, so ignored files
+are not checked, and files missing from a sparse checkout or not valid UTF-8 are
+skipped. `tokens` match anywhere in a line. `path_tokens` match only at the start
+of a path: the character before is not `A-Z a-z 0-9 _ . - / \`, or the text
+before ends with `../` or `..\`. A file is exempt when its last path component
+is in `exempt_file_names`, or when a folder in `exempt_dirs` occurs below the
+matched path. Each (file, line, token) is reported once.
+
+`[[required_text]]` rules require that `file` exists and contains the literal
+`text`.
+
+```toml
+[[forbidden_text]]
+name = "private-secret"
+paths = ["docs/private/"]
+tokens = ["secret-"]
+path_tokens = ["vendor/"]
+exempt_file_names = ["SOURCES.md"]
+exempt_dirs = ["reviews"]
+
+[[required_text]]
+name = "app names the policy"
+file = "app/src/lib.rs"
+text = "policy: private-secret"
+```
+
 ### Role declarations
 
 Every crate root (library, binary, test, bench, example and build script) and

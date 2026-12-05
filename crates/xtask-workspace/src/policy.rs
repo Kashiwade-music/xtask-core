@@ -24,6 +24,12 @@ pub struct Policy {
     pub style: StylePolicy,
     #[serde(default)]
     pub visible_to: BTreeMap<String, Vec<String>>,
+    /// Text that must not appear in files under some paths.
+    #[serde(default)]
+    pub forbidden_text: Vec<ForbiddenText>,
+    /// Text that one file must contain.
+    #[serde(default)]
+    pub required_text: Vec<RequiredText>,
 }
 
 fn default_output() -> PathBuf {
@@ -39,8 +45,44 @@ impl Default for Policy {
             analysis: AnalysisSettings::default(),
             style: StylePolicy::default(),
             visible_to: BTreeMap::new(),
+            forbidden_text: Vec::new(),
+            required_text: Vec::new(),
         }
     }
+}
+
+/// Text that must not appear in files under some paths.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ForbiddenText {
+    /// A label used in messages.
+    pub name: String,
+    /// Repository-relative path prefixes, `/`-separated (a folder ends with `/`). Required, non-empty.
+    pub paths: Vec<String>,
+    /// Literal tokens matched anywhere in a line.
+    #[serde(default)]
+    pub tokens: Vec<String>,
+    /// Path tokens matched only at the start of a path: the character before is not one of
+    /// `A-Z a-z 0-9 _ . - / \`, or the text before ends with `../` or `..\`.
+    #[serde(default)]
+    pub path_tokens: Vec<String>,
+    /// File names (last path component) that are not checked.
+    #[serde(default)]
+    pub exempt_file_names: Vec<String>,
+    /// Folder names; a file with any of them as a path component below the matched prefix is not checked.
+    #[serde(default)]
+    pub exempt_dirs: Vec<String>,
+}
+
+/// Text that one file must contain.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RequiredText {
+    pub name: String,
+    /// Repository-relative file path, `/`-separated.
+    pub file: String,
+    /// A literal that must occur in the file.
+    pub text: String,
 }
 
 /// Selection of the cargo targets whose module diagrams are generated.
@@ -206,6 +248,14 @@ impl Policy {
                 }
             }
         }
+        for rule in &self.forbidden_text {
+            validate_forbidden_text(rule)
+                .map_err(|problem| format!("forbidden_text {}: {problem}", rule.name))?;
+        }
+        for rule in &self.required_text {
+            validate_required_text(rule)
+                .map_err(|problem| format!("required_text {}: {problem}", rule.name))?;
+        }
         Ok(())
     }
 
@@ -217,6 +267,49 @@ impl Policy {
                 .get(provider)
                 .is_none_or(|patterns| patterns.iter().any(|pattern| matches(pattern, consumer)))
     }
+}
+
+fn validate_forbidden_text(rule: &ForbiddenText) -> Result<(), String> {
+    if rule.name.is_empty() {
+        return Err("name is empty".into());
+    }
+    if rule.paths.is_empty() {
+        return Err("paths is empty".into());
+    }
+    for path in &rule.paths {
+        validate_text_path(path)?;
+    }
+    if rule.tokens.is_empty() && rule.path_tokens.is_empty() {
+        return Err("needs at least one token or path_token".into());
+    }
+    if rule.tokens.iter().any(String::is_empty) || rule.path_tokens.iter().any(String::is_empty) {
+        return Err("a token is empty".into());
+    }
+    Ok(())
+}
+
+fn validate_required_text(rule: &RequiredText) -> Result<(), String> {
+    if rule.name.is_empty() {
+        return Err("name is empty".into());
+    }
+    if rule.file.is_empty() {
+        return Err("file is empty".into());
+    }
+    validate_text_path(&rule.file)?;
+    if rule.text.is_empty() {
+        return Err("text is empty".into());
+    }
+    Ok(())
+}
+
+fn validate_text_path(path: &str) -> Result<(), String> {
+    if Path::new(path).is_absolute() || path.starts_with('/') {
+        return Err(format!("path `{path}` is absolute"));
+    }
+    if path.contains('\\') || path.contains("..") {
+        return Err(format!("path `{path}` contains `\\` or `..`"));
+    }
+    Ok(())
 }
 
 pub(crate) fn matches(pattern: &str, consumer: &str) -> bool {

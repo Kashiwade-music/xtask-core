@@ -15,6 +15,7 @@ mod run;
 mod style;
 mod style_source;
 mod style_tools;
+mod text_rules;
 
 pub use cli::{main, parse_args};
 pub use config::Config;
