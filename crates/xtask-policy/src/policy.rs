@@ -7,6 +7,7 @@ use serde::Deserialize;
 use crate::analysis::{AnalysisSettings, RawAnalysis};
 use crate::checks::check_names;
 use crate::style::{RawStyle, StyleSettings};
+use crate::text::{ForbiddenText, RequiredText, check_forbidden_text, check_required_text};
 
 /// Repository-owned settings for the adopted common rules.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -16,6 +17,8 @@ pub struct Policy {
     analysis: AnalysisSettings,
     style: Option<StyleSettings>,
     visible_to: BTreeMap<String, Vec<String>>,
+    forbidden_text: Vec<ForbiddenText>,
+    required_text: Vec<RequiredText>,
 }
 
 /// Size limits for module code and Role descriptions.
@@ -140,6 +143,16 @@ impl Policy {
         &self.visible_to
     }
 
+    /// `[[forbidden_text]]` rules, in the order written.
+    pub fn forbidden_text(&self) -> &[ForbiddenText] {
+        &self.forbidden_text
+    }
+
+    /// `[[required_text]]` rules, in the order written.
+    pub fn required_text(&self) -> &[RequiredText] {
+        &self.required_text
+    }
+
     /// Omitted providers are public; an empty list makes a provider private.
     pub fn visible(&self, provider: &str, consumer: &str) -> bool {
         provider == consumer
@@ -167,6 +180,8 @@ struct RawPolicy {
     analysis: RawAnalysis,
     style: RawStyle,
     visible_to: BTreeMap<String, Vec<String>>,
+    forbidden_text: Vec<ForbiddenText>,
+    required_text: Vec<RequiredText>,
 }
 
 impl RawPolicy {
@@ -177,6 +192,8 @@ impl RawPolicy {
             analysis: self.analysis.into_settings()?,
             style: self.style.into_settings()?,
             visible_to: visible_to(self.visible_to)?,
+            forbidden_text: check_forbidden_text(self.forbidden_text)?,
+            required_text: check_required_text(self.required_text)?,
         })
     }
 }

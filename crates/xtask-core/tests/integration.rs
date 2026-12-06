@@ -815,3 +815,87 @@ fn no_write_runs_every_rule_without_node_or_filesystem_mutation() {
 
 #[path = "integration/diagrams.rs"]
 mod diagrams;
+
+fn text_rule_workspace(policy: &str, files: &[(&str, &str)]) -> tempfile::TempDir {
+    let directory = fixture("", policy);
+    for (path, text) in files {
+        let path = directory.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    for arguments in [["init", "-q"].as_slice(), ["add", "-A"].as_slice()] {
+        assert!(
+            Process::new("git")
+                .args(arguments)
+                .current_dir(directory.path())
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    directory
+}
+
+fn text_rule_errors(directory: &tempfile::TempDir) -> Vec<String> {
+    run(&Config::new(directory.path()))
+        .unwrap()
+        .errors
+        .into_iter()
+        .filter(|error| error.starts_with("forbidden_text") || error.starts_with("required_text"))
+        .collect()
+}
+
+const PRIVATE_RULE: &str = "[[forbidden_text]]\nname = 'private-secret'\npaths = ['docs/private/']\ntokens = ['secret-']\nexempt_file_names = ['SOURCES.md']\n";
+
+#[test]
+fn forbidden_token_reports_the_file_and_line() {
+    let directory = text_rule_workspace(
+        PRIVATE_RULE,
+        &[("docs/private/a.md", "intro\nuses secret-x\n")],
+    );
+    assert_eq!(
+        text_rule_errors(&directory),
+        ["forbidden_text private-secret: docs/private/a.md:2: `secret-`"]
+    );
+}
+
+#[test]
+fn exempt_file_name_is_not_checked_for_forbidden_text() {
+    let directory = text_rule_workspace(
+        PRIVATE_RULE,
+        &[("docs/private/SOURCES.md", "uses secret-x\n")],
+    );
+    assert!(text_rule_errors(&directory).is_empty());
+}
+
+#[test]
+fn path_token_matches_only_at_the_start_of_a_path() {
+    let directory = text_rule_workspace(
+        "[[forbidden_text]]\nname = 'vendor'\npaths = ['docs/']\npath_tokens = ['vendor/']\n",
+        &[("docs/a.md", "see vendor/x\n../vendor/x\nmy/vendor/x\n")],
+    );
+    assert_eq!(
+        text_rule_errors(&directory),
+        [
+            "forbidden_text vendor: docs/a.md:1: `vendor/`",
+            "forbidden_text vendor: docs/a.md:2: `vendor/`",
+        ]
+    );
+}
+
+#[test]
+fn required_text_present_passes_absent_and_missing_fail() {
+    let rule = "[[required_text]]\nname = 'r'\nfile = 'docs/req.md'\ntext = 'x-marker'\n";
+    let present = text_rule_workspace(rule, &[("docs/req.md", "has x-marker here\n")]);
+    assert!(text_rule_errors(&present).is_empty());
+    let absent = text_rule_workspace(rule, &[("docs/req.md", "nothing\n")]);
+    assert_eq!(
+        text_rule_errors(&absent),
+        ["required_text r: docs/req.md does not contain `x-marker`"]
+    );
+    let missing = text_rule_workspace(rule, &[]);
+    assert_eq!(
+        text_rule_errors(&missing),
+        ["required_text r: docs/req.md is missing"]
+    );
+}

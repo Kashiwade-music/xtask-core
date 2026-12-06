@@ -10,6 +10,7 @@ use crate::config::Config;
 use crate::context::{Context, Environment, FeatureTable};
 use crate::model::{Findings, Report, TargetAnalysis, TargetOutcome};
 use crate::sources::{Sources, collect, line_errors};
+use crate::text_rules::check_text_rules;
 use crate::visibility::visibility;
 
 /// Analyze the active targets and return their module graphs, with the analysis diagnostics.
@@ -46,6 +47,9 @@ pub fn run(config: &Config) -> Result<Report, String> {
     findings
         .errors
         .extend(visibility(&context.workspace, &context.policy));
+    findings
+        .errors
+        .extend(check_text_rules(&config.root, &context.policy));
     let style_features = style_features(features, &environment);
     let (style_findings, style) = style_check(&context, &style_features, &files, &modules);
     findings.append(style_findings);

@@ -8,6 +8,7 @@ mod analysis;
 mod checks;
 mod policy;
 mod style;
+mod text;
 
 #[cfg(test)]
 mod tests;
@@ -15,3 +16,4 @@ mod tests;
 pub use analysis::{AnalysisSettings, Features};
 pub use policy::{DiagramTargets, Diagrams, Limits, Policy, pattern_matches};
 pub use style::{StyleException, StyleRule, StyleSettings};
+pub use text::{ForbiddenText, RequiredText};

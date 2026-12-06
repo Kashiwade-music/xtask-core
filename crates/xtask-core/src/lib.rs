@@ -14,6 +14,7 @@ mod model;
 mod parallel;
 mod run;
 mod sources;
+mod text_rules;
 mod visibility;
 
 pub use cli::{Command, main, parse_args};
