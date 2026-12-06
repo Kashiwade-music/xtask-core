@@ -121,6 +121,27 @@ enabled = true
 
 `visible_to` のキーは依存される側のpackage、値はそれに依存してよいpackageの一覧。末尾の `*` は前方一致。`[]` はすべての依存を禁止し、キーのないpackageは制限しない。キーとパターンはworkspace memberに一致する必要がある。normal・dev・build・optional・target条件付きの依存をすべて検査する。
 
+### テキスト規則
+
+`[[forbidden_text]]` は一部のpathの下のファイルに特定の文字列があることを拒否する。`paths` はリポジトリ相対のpath前方一致で、`/` 区切り、フォルダは `/` で終わる。ファイル一覧は `git ls-files --cached --others --exclude-standard` で得るため、ignoreされたファイルは検査されない。sparse checkoutに存在しないファイルやUTF-8でないファイルは飛ばす。`tokens` は行の中のどこにあっても一致する。`path_tokens` はpathの先頭でのみ一致する。直前の文字が `A-Z a-z 0-9 _ . - / \` のいずれでもないか、直前の文字列が `../` または `..\` で終わるときに限る。ファイル名が `exempt_file_names` にあるか、`exempt_dirs` のフォルダが一致したpathより下に現れるファイルは検査しない。(ファイル, 行, トークン) ごとに1件だけ報告する。
+
+`[[required_text]]` は、`file` が存在し、リテラル `text` を含むことを要求する。
+
+```toml
+[[forbidden_text]]
+name = "private-secret"
+paths = ["docs/private/"]
+tokens = ["secret-"]
+path_tokens = ["vendor/"]
+exempt_file_names = ["SOURCES.md"]
+exempt_dirs = ["reviews"]
+
+[[required_text]]
+name = "app names the policy"
+file = "app/src/lib.rs"
+text = "policy: private-secret"
+```
+
 ### 役割宣言
 
 全crate root（library・binary・test・bench・example・build script）と全moduleは、最初の行が `Role:` で始まる1行の内側ドキュメントを持つ。
